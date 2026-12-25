@@ -553,8 +553,11 @@ def main():
         else:
             print(f"[Evidence] ⚠ Hash chain BROKEN: {err}")
 
+    # Machine-readable count for the ablation runner.
+    print(f"FRAMES_PROCESSED={frame_count}")
     print("[INFO] Done.")
 
 
 if __name__ == "__main__":
     main()
+

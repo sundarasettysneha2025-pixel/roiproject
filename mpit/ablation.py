@@ -2,7 +2,7 @@
 ablation.py — Automated ablation testing for feature flags.
 
 Systematically toggles feature flags, runs the surveillance pipeline on
-a test video, and collects performance + accuracy metrics for comparison.
+a test video, and collects runtime and event counts for comparison.
 
 Usage:
     python ablation.py                          # run all profiles
@@ -16,6 +16,7 @@ Results are stored in the SQLite database and can be viewed in the dashboard.
 import os
 import sys
 import json
+import re
 import time
 import shutil
 import argparse
@@ -169,6 +170,11 @@ def run_ablation_profile(profile_name, profile, source, python_exe, db):
         output = "TIMEOUT after 600s"
         exit_code = -1
 
+    if exit_code != 0:
+        raise RuntimeError(
+            f"Ablation profile {profile_name!r} failed (exit {exit_code}).\n{output[-2000:]}"
+        )
+
     # Parse metrics from evidence log
     metrics = _parse_evidence_log(run_log_path)
     metrics["wall_seconds"] = round(wall_seconds, 2)
@@ -268,13 +274,9 @@ def _parse_evidence_log(log_path):
 
 
 def _parse_frame_count(output):
-    """Try to extract total frame count from phy.py output."""
-    # Look for "Video ended" which means all frames were processed
-    # The frame count can be inferred from the video
-    # For now, return 0 (will be updated if we add --metrics-out)
-    if "Video ended" in output or "frame could not be read" in output:
-        return 819  # known frame count for test video
-    return 0
+    """Read the actual processed frame count reported by phy.py."""
+    matches = re.findall(r"^FRAMES_PROCESSED=(\d+)\s*$", output, re.MULTILINE)
+    return int(matches[-1]) if matches else 0
 
 
 def print_comparison_table(db):
@@ -316,7 +318,7 @@ def print_comparison_table(db):
         fewest = min(runs, key=lambda r: r.get("confirmed_intrusions", 999))
         print(f"\n  Fastest: {fastest['run_label']} "
               f"({fastest.get('avg_fps', 0):.1f} FPS)")
-        print(f"  Fewest false events: {fewest['run_label']} "
+        print(f"  Fewest recorded events: {fewest['run_label']} "
               f"({fewest.get('confirmed_intrusions', 0)} events)")
 
 
@@ -467,3 +469,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
